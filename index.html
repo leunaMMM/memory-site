@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memory site</title>
+<meta name="description" content="A brutalist, default-HTML personal memory site: a grid of posts, each with its own coloured square, an underlined blue link and a long date. Posts can also be browsed by tag or on a dial of the year. The owner writes and edits posts in a clean, minimal admin panel with drafts, colours and dates.">
+<style>
+/* the public site: browser defaults, on purpose */
+body{margin:8px 16px 48px;font-family:Times,"Times New Roman",serif;font-size:18px;line-height:1.3;background:#fff;color:#000;overflow-x:clip}
+*{box-sizing:border-box;min-width:0}
+a{color:#0000ee}a:visited{color:#551a8b}
+.top{margin:16px 0 28px}
+.top a{margin-right:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:34px 30px;max-width:1240px}
+.item .sw{display:block;width:36px;height:36px;margin-bottom:12px;background:#ddd;object-fit:cover}
+.item .d{display:block}
+.post{max-width:640px}
+.post .sw{width:36px;height:36px;margin:8px 0 16px}
+.post img.full{max-width:100%;display:block;margin:12px 0}
+.post .text{white-space:pre-wrap;overflow-wrap:anywhere}
+.tags a{margin-right:10px}
+#dial{width:100%;max-width:480px;aspect-ratio:1;display:block;margin:12px 0}
+table{border-collapse:collapse}td{padding:2px 14px 2px 0;vertical-align:top}
+.bar{display:inline-block;height:12px;vertical-align:middle}
+.note{color:#666;font-size:15px}
+[hidden]{display:none!important}
+#admin.out{grid-template-columns:minmax(0,1fr)}#admin.out .side{display:none}#admin.out .ed{display:block}
+
+/* the admin panel: clean and quiet */
+#admin{position:fixed;inset:0;background:#f4f4f5;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif;color:#18181b;display:grid;grid-template-columns:300px minmax(0,1fr);z-index:10}
+#admin button,#admin input,#admin textarea,#admin select{font:inherit;color:inherit}
+.side{background:#fff;border-right:1px solid #e4e4e7;display:flex;flex-direction:column;min-height:0}
+.side-h{display:flex;align-items:center;justify-content:space-between;padding:16px;border-bottom:1px solid #e4e4e7}
+.crumb{color:#71717a}.crumb b{color:#18181b;font-weight:600}
+.tabs{display:flex;gap:4px;padding:10px 12px}
+.tabs button{border:1px solid transparent;background:none;border-radius:8px;padding:6px 10px;cursor:pointer;color:#52525b;min-height:36px}
+.tabs button[aria-pressed=true]{border-color:#d4d4d8;background:#fafafa;color:#18181b}
+.plist{overflow:auto;padding:4px 8px 16px;flex:1}
+.plist button{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:none;border:0;border-radius:8px;padding:6px;cursor:pointer;min-height:44px}
+.plist button:hover{background:#f4f4f5}
+.plist button[aria-current=true]{background:#eef2ff}
+.plist i{width:28px;height:28px;flex:none;border-radius:4px}
+.plist span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist .empty{color:#a1a1aa;padding:12px 6px}
+.btn{border:1px solid #d4d4d8;background:#fff;border-radius:8px;padding:0 14px;min-height:36px;cursor:pointer}
+#admin .btn.pri{background:#18181b;border-color:#18181b;color:#fff}
+#admin .btn.pri:disabled{opacity:.6}
+#admin .btn.del{color:#dc2626}
+.ed{overflow:auto;padding:28px 32px 60px}
+.ed-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:20px}
+.ed-h h2{font-size:22px;font-weight:600;margin:0 auto 0 0}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:24px;align-items:start}
+.card{background:#fff;border:1px solid #e4e4e7;border-radius:12px;padding:16px;display:grid;gap:14px}
+.f{display:grid;gap:6px}
+.f>span{font-size:12px;font-weight:600;color:#52525b}
+.f input,.f textarea,.f select{border:1px solid #d4d4d8;border-radius:8px;padding:8px 10px;background:#fff;min-height:40px;width:100%;font-size:16px}
+.f textarea{min-height:340px;resize:vertical;line-height:1.6}
+.f input:focus,.f textarea:focus{outline:2px solid #6366f1;outline-offset:-1px;border-color:transparent}
+.colorrow{display:flex;gap:8px;align-items:center}
+.colorrow input[type=color]{width:44px;height:40px;padding:2px;flex:none}
+.sw-pick{display:flex;flex-wrap:wrap;gap:6px}
+.sw-pick button{width:24px;height:24px;border-radius:4px;border:1px solid rgba(0,0,0,.1);cursor:pointer;padding:0}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.toggle input{width:20px;height:20px;min-height:0}
+.thumb{max-width:100%;border-radius:8px}
+.msg{color:#71717a;min-height:1.2em}
+.blank{color:#71717a;padding:60px 0;text-align:center}
+.mob{display:none}
+@media(max-width:860px){#admin{grid-template-columns:minmax(0,1fr)}#admin.editing .side{display:none}#admin:not(.editing) .ed{display:none}.cols{grid-template-columns:minmax(0,1fr)}.mob{display:inline-flex;align-items:center}.ed{padding:20px 16px 60px}}
+</style>
+</head>
+<body>
+
+<p class="top" id="topline">This site is loading…</p>
+
+<div id="v-home"><div class="grid" id="grid"></div></div>
+
+<div id="v-post" class="post" hidden></div>
+
+<div id="v-tags" hidden>
+  <p><a href="#home">← back</a></p>
+  <h2>Tags</h2>
+  <ul id="tagList"></ul>
+</div>
+
+<div id="v-dial" hidden>
+  <p><a href="#home">← back</a></p>
+  <h2>Dial</h2>
+  <p id="dialSub"></p>
+  <svg id="dial" role="img" aria-label="This year's posts around a circle, by day of the year"></svg>
+  <h3>Lately</h3>
+  <table id="moreOf"></table>
+  <p class="note">Each square sits on the day it was posted. The line points to today. The table compares the last 30 days with an average month.</p>
+</div>
+
+<p class="note" id="status"></p>
+<p id="foot"><a href="#tags">tags</a> · <a href="#dial">dial</a><span id="adminLink" hidden> · <a href="#admin">admin</a></span></p>
+
+<!-- admin -->
+<div id="admin" hidden>
+  <aside class="side">
+    <div class="side-h"><span class="crumb">memory site / <b>Posts</b></span><button class="btn pri" id="aNew">New</button></div>
+    <div class="tabs" id="aTabs">
+      <button data-tab="public" aria-pressed="true">Published</button>
+      <button data-tab="draft" aria-pressed="false">Drafts</button>
+    </div>
+    <div class="plist" id="aList"></div>
+    <div style="padding:12px 16px;border-top:1px solid #e4e4e7;display:flex;justify-content:space-between"><a href="#home" style="color:#52525b">← View site</a><a href="#" id="aOut" style="color:#52525b">Sign out</a></div>
+  </aside>
+  <section class="ed" id="aEd">
+    <div class="blank" id="aBlank">Pick a post, or start a new one.</div>
+    <form id="aLogin" class="card" style="max-width:520px;margin:40px auto" hidden>
+      <h2 style="margin:0;font-size:20px">Sign in to edit</h2>
+      <p style="margin:0;color:#52525b">Paste your GitHub key once. It is kept only in this browser. <a id="keyLink" target="_blank" rel="noopener" style="color:#4f46e5">Make a key on GitHub</a>, choose this site's repository, and give it <b>Contents: Read and write</b>.</p>
+      <label class="f"><span>GitHub key</span><input id="fKey" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_..."></label>
+      <div style="display:flex;gap:10px;align-items:center"><button class="btn pri" type="submit">Sign in</button><span class="msg" id="loginMsg"></span></div>
+    </form>
+    <form id="aForm" hidden>
+      <div class="ed-h">
+        <button type="button" class="btn mob" id="aBack">← Posts</button>
+        <h2 id="aHead">New post</h2>
+        <span class="msg" id="aMsg"></span>
+        <button type="button" class="btn del" id="aDel">Delete</button>
+        <button type="submit" class="btn pri" id="aSave">Save</button>
+      </div>
+      <div class="cols">
+        <div class="card">
+          <label class="f"><span>Title</span><input id="fTitle" placeholder="Leave empty to use the first line"></label>
+          <label class="f"><span>Content</span><textarea id="fBody" placeholder="What happened?"></textarea></label>
+        </div>
+        <div class="card">
+          <div class="toggle"><span><b>Published</b><br><span style="color:#71717a">Off keeps it as a draft</span></span><input type="checkbox" id="fPublic" checked></div>
+          <div class="f"><span>Colour</span>
+            <div class="colorrow"><input type="color" id="fColor" value="#2563eb"><input id="fColorHex" maxlength="7" spellcheck="false"></div>
+            <div class="sw-pick" id="swatches"></div>
+          </div>
+          <div class="f"><span>Image (optional)</span><input type="file" id="fPhoto" accept="image/*"><img id="fPreview" class="thumb" alt="" hidden><button type="button" class="btn" id="fNoPhoto" hidden>Remove image</button></div>
+          <label class="f"><span>Date</span><input type="date" id="fDate" required></label>
+          <label class="f"><span>Time</span><input type="time" id="fTime"></label>
+          <label class="f"><span>Tags, comma separated</span><input id="fTags"></label>
+          <label class="f"><span>Link (optional)</span><input id="fLink" type="url" placeholder="https://"></label>
+        </div>
+      </div>
+    </form>
+  </section>
+</div>
+
+<script>
+{
+/* Where the posts live. Filled in automatically on GitHub Pages (name.github.io/repo). */
+const REPO=(()=>{const h=location.hostname;if(h.endsWith('.github.io')){const o=h.split('.')[0],r=location.pathname.split('/')[1];return o+'/'+(r||h)}return document.querySelector('meta[name=repo]')?.content||''})();
+const BRANCH='main';
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const nowTime=()=>{const d=new Date();return pad(d.getHours())+':'+pad(d.getMinutes())};
+const when=p=>{const [y,m,d]=String(p.date||today()).split('-').map(Number);const [h,mi]=String(p.time||'00:00').split(':').map(Number);return new Date(y,(m||1)-1,d||1,h||0,mi||0)};
+const longDate=p=>{const d=when(p);return d.toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'})+(p.time?' at '+p.time:'')};
+const imgUrl=p=>/^images\/[\w.-]+$/.test(p.image||'')?p.image:'';
+const safeLink=u=>/^https:\/\//i.test(u||'')?u:'';
+const hexOk=h=>/^#[0-9a-f]{6}$/i.test(h||'');
+const PALETTE=['#0a5fd8','#f2e14c','#e3d63a','#3b0f0f','#8a8a10','#1f2a44','#2ee077','#5ad4e6','#c9e350','#bde635','#d9effa','#d613d6','#1010c8','#8f7ee0','#e835b8','#ffe11a','#10c870','#2fbd4a','#e9e9e9','#3a9e9e','#8fa8e6','#2c1636','#a85f00'];
+const randColor=()=>PALETTE[Math.floor(Math.random()*PALETTE.length)];
+const titleOf=p=>(p.title||(p.body||'').split('\n')[0]||'Untitled').trim();
+const excerpt=(s,n=34)=>s.length>n?s.slice(0,n).replace(/\s+\S*$/,'')+'...':s;
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+
+let all=[],cur=null,tab='public',pendingFile=null,dropImage=false,fileSha=null;
+let key=localStorage.getItem('memoryKey')||'';
+const pub=()=>all.filter(p=>p.status!=='draft');
+
+/* ---------- GitHub (used only by the admin panel) ---------- */
+const b64=bytes=>{let s='';for(let i=0;i<bytes.length;i+=0x8000)s+=String.fromCharCode(...bytes.subarray(i,i+0x8000));return btoa(s)};
+const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,'')),c=>c.charCodeAt(0)));
+async function gh(path,opt={}){
+  const r=await fetch(`https://api.github.com/repos/${REPO}/contents/${path}`+(opt.method?'':`?ref=${BRANCH}`),{...opt,cache:'no-store',headers:{Authorization:'Bearer '+key,Accept:'application/vnd.github+json'}});
+  if(r.status===401)throw new Error('GitHub did not accept the key. Sign out and paste a new one.');
+  if(r.status===403||r.status===404)throw new Error('The key cannot write to '+REPO+'. Check it has Contents: Read and write for this repository.');
+  if(r.status===409)throw new Error('The posts changed somewhere else. Reload the page and try again.');
+  if(!r.ok)throw new Error('GitHub said '+r.status+'. Try again.');
+  return r.json();
+}
+async function loadFromGitHub(){const f=await gh('posts.json');fileSha=f.sha;return JSON.parse(unb64(f.content))}
+async function savePosts(list,msg){
+  const body=new TextEncoder().encode(JSON.stringify(list,null,2)+'\n');
+  const r=await gh('posts.json',{method:'PUT',body:JSON.stringify({message:msg,content:b64(body),sha:fileSha,branch:BRANCH})});
+  fileSha=r.content.sha;
+}
+async function uploadImage(file){
+  const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
+  const path=`images/${newId()}.${ext}`;
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(bytes.length>20e6)throw new Error('That image is too big. Try one under 20 MB.');
+  await gh(path,{method:'PUT',body:JSON.stringify({message:'Add image',content:b64(bytes),branch:BRANCH})});
+  return path;
+}
+
+/* ---------- public site ---------- */
+function itemHTML(p){
+  const u=imgUrl(p),c=hexOk(p.color)?p.color:'#ddd';
+  return `<div class="item">${u?`<img class="sw" src="${esc(u)}" alt="" loading="lazy">`:`<span class="sw" style="background:${c}"></span>`}<a href="#p-${esc(p.id)}">${esc(excerpt(titleOf(p)))}</a><span class="d">${esc(longDate(p))}</span></div>`;
+}
+function renderSite(){
+  const list=pub();
+  const last=list.reduce((m,p)=>Math.max(m,p.updated||+when(p)),0);
+  $('topline').textContent=list.length
+    ?`This site has ${list.length} ${list.length===1?'page':'pages'} and was last updated on ${new Date(last).toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'})} at ${pad(new Date(last).getHours())}:${pad(new Date(last).getMinutes())}`
+    :'This site has no pages yet.';
+  $('grid').innerHTML=list.map(itemHTML).join('');
+  const tags={};for(const p of list)for(const t of p.tags||[])tags[t]=(tags[t]||0)+1;
+  const sorted=Object.entries(tags).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+  $('tagList').innerHTML=sorted.map(([t,n])=>`<li><a href="#t-${encodeURIComponent(t)}">${esc(t)}</a> (${n})</li>`).join('')||'<li>No tags yet.</li>';
+  drawDial(list,sorted);
+}
+function postView(id){
+  const p=all.find(x=>x.id===id&&(x.status!=='draft'||key));
+  if(!p){$('v-post').innerHTML='<p><a href="#home">← back</a></p><p>This page does not exist.</p>';return}
+  const u=imgUrl(p),l=safeLink(p.link),c=hexOk(p.color)?p.color:'#ddd';
+  $('v-post').innerHTML=`<p><a href="#home">← back</a></p><div class="sw" style="background:${c}"></div>
+  <h1>${esc(titleOf(p))}</h1><p>${esc(longDate(p))}</p>
+  ${p.body?`<div class="text">${esc(p.body)}</div>`:''}
+  ${l?`<p><a href="${esc(l)}" target="_blank" rel="noopener">${esc(l)}</a></p>`:''}
+  ${u?`<img class="full" src="${esc(u)}" alt="">`:''}
+  ${p.tags?.length?`<p class="tags">${p.tags.map(t=>`<a href="#t-${encodeURIComponent(t)}">${esc(t)}</a>`).join('')}</p>`:''}
+  ${key?`<p><a href="#admin" data-edit="${esc(p.id)}">edit</a></p>`:''}`;
+}
+function tagView(t){
+  const list=pub().filter(p=>(p.tags||[]).includes(t));
+  $('v-post').innerHTML=`<p><a href="#tags">← tags</a></p><h1>${esc(t)}</h1><div class="grid">${list.map(itemHTML).join('')||'<p>Nothing with this tag.</p>'}</div>`;
+}
+function drawDial(list,sorted){
+  const svg=$('dial'),S=480,c=S/2,R=200,year=new Date().getFullYear();
+  const yr=list.filter(p=>when(p).getFullYear()===year);
+  $('dialSub').textContent=`${yr.length} ${yr.length===1?'page':'pages'} in ${year}.`;
+  const ang=d=>((d-new Date(d.getFullYear(),0,1))/864e5/365)*2*Math.PI-Math.PI/2;
+  let g=`<circle cx="${c}" cy="${c}" r="${R}" fill="none" stroke="#000"/>`;
+  ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].forEach((m,i)=>{const a=ang(new Date(year,i,1)),am=ang(new Date(year,i,15));
+    g+=`<line x1="${c+Math.cos(a)*(R-5)}" y1="${c+Math.sin(a)*(R-5)}" x2="${c+Math.cos(a)*(R+5)}" y2="${c+Math.sin(a)*(R+5)}" stroke="#000"/><text x="${c+Math.cos(am)*(R+22)}" y="${c+Math.sin(am)*(R+22)}" font-size="14" font-family="Times,serif" text-anchor="middle" dominant-baseline="middle">${m}</text>`});
+  const seen={};
+  for(const p of yr){const a=ang(when(p)),n=seen[p.date]=(seen[p.date]||0)+1,r=R-20-(n-1)*20,x=c+Math.cos(a)*r,y=c+Math.sin(a)*r;
+    g+=`<a href="#p-${esc(p.id)}"><rect x="${x-8}" y="${y-8}" width="16" height="16" fill="${hexOk(p.color)?p.color:'#ddd'}"><title>${esc(titleOf(p))}</title></rect></a>`}
+  const now=ang(new Date());
+  g+=`<line x1="${c}" y1="${c}" x2="${c+Math.cos(now)*(R-50)}" y2="${c+Math.sin(now)*(R-50)}" stroke="#000"/>`;
+  svg.setAttribute('viewBox',`0 0 ${S} ${S}`);svg.innerHTML=g;
+  const since=Date.now()-30*864e5,recent=list.filter(p=>+when(p)>=since);
+  const months=Math.max(1,(Date.now()-+when(list.at(-1)||{date:today()}))/(30*864e5));
+  const rows=sorted.slice(0,8).map(([t,n])=>({t,r:recent.filter(p=>(p.tags||[]).includes(t)).length,a:n/months}));
+  const max=Math.max(1,...rows.map(x=>Math.max(x.r,x.a)));
+  $('moreOf').innerHTML=rows.length?'<tr><td></td><td>last 30 days</td><td>usual month</td></tr>'+rows.map(x=>`<tr><td><a href="#t-${encodeURIComponent(x.t)}">${esc(x.t)}</a></td><td><span class="bar" style="width:${x.r/max*120}px;background:#0000ee"></span> ${x.r}</td><td>${x.a.toFixed(1)}</td></tr>`).join(''):'<tr><td>Add tags to your posts to see this.</td></tr>';
+}
+
+/* ---------- routing ---------- */
+function route(){
+  const h=decodeURIComponent((location.hash||'#home').slice(1));
+  let v='home';
+  if(h==='tags'||h==='dial'||h==='admin')v=h;
+  else if(h.startsWith('p-')){v='post';postView(h.slice(2))}
+  else if(h.startsWith('t-')){v='post';tagView(h.slice(2))}
+  for(const s of ['home','post','tags','dial'])$('v-'+s).hidden=s!==v;
+  $('topline').hidden=v!=='home';
+  $('admin').hidden=v!=='admin';
+  document.body.style.overflow=v==='admin'?'hidden':'';
+  if(v==='admin')openAdmin();
+  else scrollTo(0,0);
+}
+addEventListener('hashchange',route);
+
+/* ---------- admin ---------- */
+$('adminLink').hidden=false;
+$('keyLink').href='https://github.com/settings/personal-access-tokens/new?name='+encodeURIComponent('Memory site')+'&description='+encodeURIComponent('Lets the memory site admin page save posts')+'&expires_in=none&contents=write';
+let adminReady=false;
+async function openAdmin(){
+  $('aLogin').hidden=!!key;
+  $('admin').classList.toggle('out',!key);
+  if(!key){$('aBlank').hidden=true;$('aForm').hidden=true;$('fKey').focus();return}
+  if(!cur)$('aBlank').hidden=false;
+  if(!adminReady){
+    $('aList').innerHTML='<div class="empty">Loading…</div>';
+    try{all=sortPosts(await loadFromGitHub());adminReady=true;renderSite()}
+    catch(e){$('aList').innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
+  }
+  renderAdmin();
+}
+$('aLogin').addEventListener('submit',async e=>{
+  e.preventDefault();const k=$('fKey').value.trim();if(!k)return;
+  key=k;$('loginMsg').textContent='Checking…';
+  try{await loadFromGitHub();localStorage.setItem('memoryKey',key);$('fKey').value='';$('loginMsg').textContent='';openAdmin()}
+  catch(err){key='';$('loginMsg').textContent=err.message}
+});
+$('aOut').addEventListener('click',e=>{e.preventDefault();localStorage.removeItem('memoryKey');key='';adminReady=false;cur=null;location.hash='#home'});
+
+$('swatches').innerHTML=PALETTE.map(c=>`<button type="button" data-c="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('');
+function setColor(c){if(!hexOk(c))return;$('fColor').value=c;$('fColorHex').value=c}
+$('swatches').addEventListener('click',e=>{const b=e.target.closest('[data-c]');if(b)setColor(b.dataset.c)});
+$('fColor').addEventListener('input',()=>$('fColorHex').value=$('fColor').value);
+$('fColorHex').addEventListener('input',()=>{const v=$('fColorHex').value.trim();if(hexOk(v))$('fColor').value=v});
+
+function renderAdmin(){
+  document.querySelectorAll('#aTabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===tab));
+  const list=all.filter(p=>tab==='draft'?p.status==='draft':p.status!=='draft');
+  $('aList').innerHTML=list.map(p=>`<button data-id="${esc(p.id)}" aria-current="${cur?.id===p.id}"><i style="background:${hexOk(p.color)?p.color:'#ddd'}"></i><span>${esc(titleOf(p))}</span></button>`).join('')||`<div class="empty">${tab==='draft'?'No drafts.':'Nothing published yet.'}</div>`;
+}
+function edit(p){
+  cur=p||null;pendingFile=null;dropImage=false;
+  $('aBlank').hidden=true;$('aForm').hidden=false;$('admin').classList.add('editing');
+  $('aHead').textContent=p?titleOf(p):'New post';
+  $('fTitle').value=p?.title||'';$('fBody').value=p?.body||'';
+  $('fPublic').checked=p?p.status!=='draft':true;
+  setColor(hexOk(p?.color)?p.color:randColor());
+  $('fDate').value=p?.date||today();$('fTime').value=p?.time||nowTime();
+  $('fTags').value=(p?.tags||[]).join(', ');$('fLink').value=p?.link||'';
+  $('fPhoto').value='';const u=p?imgUrl(p):'';$('fPreview').hidden=!u;$('fNoPhoto').hidden=!u;
+  if(u)$('fPreview').src=`https://raw.githubusercontent.com/${REPO}/${BRANCH}/${u}`;
+  $('aDel').hidden=!p;$('aDel').textContent='Delete';$('aDel').dataset.sure='';
+  $('aMsg').textContent='';$('aSave').disabled=false;
+  renderAdmin();$('fTitle').focus();
+}
+$('aNew').addEventListener('click',()=>edit(null));
+$('aBack').addEventListener('click',()=>{$('admin').classList.remove('editing')});
+$('aTabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(b){tab=b.dataset.tab;renderAdmin()}});
+$('aList').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)edit(all.find(p=>p.id===b.dataset.id))});
+$('fPhoto').addEventListener('change',()=>{pendingFile=$('fPhoto').files[0]||null;if(pendingFile){dropImage=false;$('fPreview').src=URL.createObjectURL(pendingFile);$('fPreview').hidden=false;$('fNoPhoto').hidden=false}});
+$('fNoPhoto').addEventListener('click',()=>{pendingFile=null;dropImage=true;$('fPhoto').value='';$('fPreview').hidden=true;$('fNoPhoto').hidden=true});
+$('aForm').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const msg=$('aMsg');$('aSave').disabled=true;
+  try{
+    let image=dropImage?null:(cur?.image||null);
+    const link=$('fLink').value.trim();
+    if(link&&!safeLink(link))throw new Error('Links need to start with https://');
+    if(pendingFile){msg.textContent='Uploading image…';image=await uploadImage(pendingFile)}
+    const data={id:cur?.id||newId(),title:$('fTitle').value.trim(),body:$('fBody').value.replace(/\s+$/,''),
+      status:$('fPublic').checked?'public':'draft',color:hexOk($('fColorHex').value.trim())?$('fColorHex').value.trim().toLowerCase():randColor(),
+      date:$('fDate').value||today(),time:$('fTime').value||'',
+      tags:[...new Set($('fTags').value.split(',').map(t=>t.trim().toLowerCase().replace(/^#/,'')).filter(Boolean))],
+      link,image,created:cur?.created||Date.now(),updated:Date.now()};
+    if(!data.title&&!data.body&&!data.image)throw new Error('Add a title or some content.');
+    msg.textContent='Saving…';
+    const next=sortPosts([data,...all.filter(p=>p.id!==data.id)]);
+    await savePosts(next,(cur?'Edit':'Add')+' post: '+titleOf(data).slice(0,60));
+    all=next;cur=data;tab=data.status==='draft'?'draft':'public';
+    pendingFile=null;dropImage=false;$('fPhoto').value='';
+    $('aDel').hidden=false;$('aHead').textContent=titleOf(cur);
+    msg.textContent='Saved. It shows on the site in about a minute.';$('aSave').disabled=false;renderAdmin();renderSite();
+  }catch(err){msg.textContent=err?.message||'Could not save. Try again.';$('aSave').disabled=false}
+});
+$('aDel').addEventListener('click',async()=>{
+  if(!cur)return;
+  if($('aDel').dataset.sure!=='1'){$('aDel').dataset.sure='1';$('aDel').textContent='Click again to delete';return}
+  try{const next=all.filter(p=>p.id!==cur.id);await savePosts(next,'Delete post: '+titleOf(cur).slice(0,60));all=next;cur=null;$('aForm').hidden=true;$('aBlank').hidden=false;$('admin').classList.remove('editing');renderAdmin();renderSite()}
+  catch(err){$('aMsg').textContent=err.message}
+});
+document.addEventListener('click',e=>{const a=e.target.closest('[data-edit]');if(a){const id=a.dataset.edit;setTimeout(()=>{const p=all.find(x=>x.id===id);if(p)edit(p)},300)}});
+
+/* ---------- data ---------- */
+function sortPosts(list){return list.sort((a,b)=>+when(b)-+when(a)||(b.created||0)-(a.created||0))}
+async function start(){
+  route();
+  try{const r=await fetch('posts.json?'+Date.now());const list=await r.json();if(!adminReady)all=sortPosts(list);$('status').textContent=''}
+  catch{$('status').textContent='Pages could not be loaded right now.'}
+  if(!adminReady){renderSite();route()}
+}
+start();
+}
+</script>
+</body>
+</html>
